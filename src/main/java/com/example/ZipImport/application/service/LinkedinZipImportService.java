@@ -16,12 +16,14 @@ import com.example.ZipImport.exception.ImportException;
 import com.example.ZipImport.infrastructure.parser.CertificationCsvParser;
 import com.example.ZipImport.infrastructure.parser.ExperienceCsvParser;
 import com.example.ZipImport.infrastructure.parser.ProfileCsvParser;
+import com.example.ZipImport.infrastructure.persistence.entity.StatusProfileEntity;
 import com.example.ZipImport.infrastructure.persistence.mapper.CertificationEntityMapper;
 import com.example.ZipImport.infrastructure.persistence.mapper.ExperienceEntityMapper;
 import com.example.ZipImport.infrastructure.persistence.mapper.ProfileEntityMapper;
 import com.example.ZipImport.infrastructure.persistence.repository.CertificationRepository;
 import com.example.ZipImport.infrastructure.persistence.repository.ExperienceRepository;
 import com.example.ZipImport.infrastructure.persistence.repository.ProfileRepository;
+import com.example.ZipImport.infrastructure.persistence.repository.StatusProfileRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -32,9 +34,12 @@ public class LinkedinZipImportService {
     private final ExperienceCsvParser experienceCsvParser;
     private final ProfileCsvParser profileCsvParser;
     private final CertificationCsvParser certificationCsvParser;
+    
     private final ExperienceRepository experienceRepository;
     private final ProfileRepository profileRepository;
     private final CertificationRepository certificationRepository;
+    private final StatusProfileRepository statusProfileRepository;
+
 
     public ImportResultDTO importZip(MultipartFile zipFile) {
         try {
@@ -46,6 +51,7 @@ public class LinkedinZipImportService {
             var profileMapper = ProfileMapper.toDomain(profileDTO);
             var profileEntity = ProfileEntityMapper.toEntity(profileMapper);
             System.out.println("Parsed profile for " + profileMapper.getName() + " " + profileMapper.getLastName());
+            profileRepository.deleteAll();
             profileRepository.save(profileEntity);
 
             //Experience Parsing
@@ -56,6 +62,7 @@ public class LinkedinZipImportService {
                 .map(ExperienceEntityMapper::toEntity)
                 .toList();
             System.out.println("Parsed " + experiences.size() + " experiences.");
+            experienceRepository.deleteAll();
             experienceRepository.saveAll(experiences);
 
             //Certification Parsing
@@ -66,15 +73,23 @@ public class LinkedinZipImportService {
                 .map(CertificationEntityMapper::toEntity)
                 .toList();
             System.out.println("Parsed " + certifications.size() + " certifications.");
+            certificationRepository.deleteAll();
             certificationRepository.saveAll(certifications);
 
 
             
+            saveHistoryRecord("SUCCESS", experiences.size(), certifications.size());
+
             return new ImportResultDTO("SUCCESS", profileEntity, experiences, certifications);
 
         } catch (Exception e) {
             throw new ImportException("LinkedIn import failed", e);
         }
+    }
+
+    private void saveHistoryRecord(String status, int experiencesCount, int certificationsCount) {
+        var statusProfile = new StatusProfileEntity(status, experiencesCount, certificationsCount);
+        statusProfileRepository.save(statusProfile);
     }
 
     private void unzip(MultipartFile file, Path target) throws IOException {
